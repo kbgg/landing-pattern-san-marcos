@@ -14,6 +14,11 @@ let wind;
 let map;
 let target = DEFAULT_TARGET;
 let mapReady = false;
+let framePattern = true;
+let userMovedMap = false;
+const stationClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago', timeStyle: 'medium'
+});
 
 function render() {
   const state = freshness.state(Date.now());
@@ -25,6 +30,20 @@ function render() {
   const coordinates = fresh
     ? patternCoordinates(target, wind.speed, wind.direction, FORWARD_SPEED_MPH, GLIDE_RATIO)
     : [];
+  if (framePattern && coordinates.length) {
+    framePattern = false;
+    const view = map.getContainer();
+    if (!userMovedMap && (view.clientWidth <= 960 || view.clientHeight <= 500)) {
+      const bounds = new mapboxgl.LngLatBounds();
+      for (const coordinate of coordinates) bounds.extend(coordinate);
+      const style = getComputedStyle(statusOverlay);
+      const padding = {};
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        padding[side] = 24 + parseFloat(style.getPropertyValue('padding-' + side));
+      }
+      map.fitBounds(bounds, { padding, maxZoom: 16, duration: 0 });
+    }
+  }
   map.getSource('pattern').setData({
     type: 'FeatureCollection',
     features: coordinates.length ? [{
@@ -36,7 +55,7 @@ function render() {
 function updateExpiry() {
   clearTimeout(expiryTimer);
   render();
-  if (!wind) return;
+  if (!wind || document.hidden) return;
   const remaining = Math.max(freshness.expiresAt, freshness.loadingUntil) - Date.now();
   if (remaining >= 0) expiryTimer = setTimeout(updateExpiry, remaining + 1);
 }
@@ -53,19 +72,27 @@ function startStation() {
     if (!next) return;
     const filtered = filter.update(next);
     if (filtered) {
-      const reported = new Date(next.timestamp).toLocaleTimeString('en-US', {
-        timeZone: 'America/Chicago', timeZoneName: 'short'
-      });
-      statusOverlay.title = 'Last San Marcos observation: ' + reported;
+      statusOverlay.title = 'Last San Marcos observation: ' + stationClock.format(next.timestamp) + ' Central';
       freshness.observe(next.timestamp, now);
       wind = filtered;
       updateExpiry();
     }
   });
-  socket.connect();
+  function pause() {
+    clearTimeout(expiryTimer);
+    socket.disconnect();
+  }
+  function resume() {
+    if (document.hidden) return;
+    updateExpiry();
+    if (!socket.connected) socket.connect();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
+  window.addEventListener('pagehide', pause);
+  window.addEventListener('pageshow', resume);
+  resume();
 }
 
-document.addEventListener('visibilitychange', updateExpiry);
 if (window.mapboxgl && mapboxgl.supported()) {
   mapboxgl.accessToken = mapToken;
   map = new mapboxgl.Map({
@@ -75,6 +102,16 @@ if (window.mapboxgl && mapboxgl.supported()) {
   const element = document.createElement('div');
   element.className = 'marker';
   const marker = new mapboxgl.Marker({ element }).setLngLat(target).addTo(map);
+  // The Duo can change its content viewport without a page reload.
+  const resize = new ResizeObserver(() => {
+    framePattern = true;
+    map.resize();
+    if (mapReady) render();
+  });
+  resize.observe(map.getContainer());
+  map.on('movestart', event => {
+    if (event.originalEvent) userMovedMap = true;
+  });
   map.on('load', () => {
     map.addSource('pattern', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'pattern', type: 'line', source: 'pattern',
@@ -85,6 +122,7 @@ if (window.mapboxgl && mapboxgl.supported()) {
     render();
   });
   map.on('click', event => {
+    userMovedMap = true;
     target = [event.lngLat.lng, event.lngLat.lat];
     marker.setLngLat(target);
     render();
