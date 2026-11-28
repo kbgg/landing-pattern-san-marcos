@@ -97,7 +97,7 @@ if (window.mapboxgl && mapboxgl.supported()) {
   mapboxgl.accessToken = mapToken;
   map = new mapboxgl.Map({
     container: 'map', style: 'mapbox://styles/kbgg/ckxqpvybp1ra215o5zu972bsa',
-    zoom: 16, center: DEFAULT_TARGET
+    zoom: 16, center: DEFAULT_TARGET, trackResize: false
   });
   const element = document.createElement('div');
   element.className = 'marker';
