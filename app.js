@@ -51,6 +51,12 @@ function startStation() {
     if (!next) return;
     const filtered = filter.update(next);
     if (filtered) {
+      const reported = new Date(next.timestamp).toLocaleTimeString('en-US', {
+        timeZone: 'America/Chicago', timeZoneName: 'short'
+      });
+      statusOverlay.title = 'Last San Marcos observation: ' + reported;
+      console.debug('San Marcos wind observation', data.SSM.time, 'issued', data.SSM.iat,
+        'received', new Date().toISOString(), next.speed, next.direction);
       wind = filtered;
       updateExpiry();
     }
