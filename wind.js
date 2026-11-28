@@ -2,6 +2,44 @@
 
 const MAX_WIND_AGE = 60_000;
 
+// SSM reports about every two seconds. Its reported time has been observed
+// 60–61 seconds behind receipt. Bound that allowance and verify progression
+// before switching from observation-age expiry to a receipt-based timeout.
+const MAX_STATION_LAG = 75_000;
+
+class WindFreshness {
+  previous = null;
+  expiresAt = -Infinity;
+  loadingUntil = -Infinity;
+
+  // Only called for distinct, strictly increasing observation timestamps.
+  observe(timestamp, receivedAt) {
+    const previous = this.previous;
+    this.previous = { timestamp, receivedAt };
+    const lag = receivedAt - timestamp;
+    this.expiresAt = timestamp + MAX_WIND_AGE;
+    this.loadingUntil = -Infinity;
+    if (lag > MAX_STATION_LAG) return;
+
+    if (!previous) {
+      // Briefly await the next sample if the initial cached snapshot is late.
+      if (lag > MAX_WIND_AGE) this.loadingUntil = receivedAt + 6_000;
+      return;
+    }
+    const elapsed = receivedAt - previous.receivedAt;
+    const advance = timestamp - previous.timestamp;
+    if (elapsed >= 500 && elapsed <= MAX_WIND_AGE &&
+        Math.abs(advance - elapsed) <= 2_500) {
+      this.expiresAt = receivedAt + MAX_WIND_AGE;
+    }
+  }
+
+  state(now) {
+    if (!this.previous || now <= this.loadingUntil) return 'loading';
+    return now <= this.expiresAt ? 'live' : 'stale';
+  }
+}
+
 function readStation(announcement, now = Date.now()) {
   const reading = announcement?.SSM;
   if (!reading || (reading.location && reading.location !== 'SSM')) return null;

@@ -8,6 +8,7 @@ const GLIDE_RATIO = 2.5;
 const DEFAULT_TARGET = [-97.770892, 29.769490];
 const statusOverlay = document.getElementById('wind-status');
 const filter = new RollingWind();
+const freshness = new WindFreshness();
 let expiryTimer;
 let wind;
 let map;
@@ -15,11 +16,11 @@ let target = DEFAULT_TARGET;
 let mapReady = false;
 
 function render() {
-  const fresh = wind && Date.now() - wind.timestamp <= MAX_WIND_AGE;
-  statusOverlay.hidden = Boolean(fresh);
-  if (wind && !fresh && statusOverlay.textContent !== 'Wind data stale...') {
-    statusOverlay.textContent = 'Wind data stale...';
-  }
+  const state = freshness.state(Date.now());
+  const fresh = state === 'live';
+  statusOverlay.hidden = fresh;
+  const message = state === 'stale' ? 'Wind data stale...' : 'Loading wind data...';
+  if (!fresh && statusOverlay.textContent !== message) statusOverlay.textContent = message;
   if (!mapReady) return;
   const coordinates = fresh
     ? patternCoordinates(target, wind.speed, wind.direction, FORWARD_SPEED_MPH, GLIDE_RATIO)
@@ -36,7 +37,7 @@ function updateExpiry() {
   clearTimeout(expiryTimer);
   render();
   if (!wind) return;
-  const remaining = wind.timestamp + MAX_WIND_AGE - Date.now();
+  const remaining = Math.max(freshness.expiresAt, freshness.loadingUntil) - Date.now();
   if (remaining >= 0) expiryTimer = setTimeout(updateExpiry, remaining + 1);
 }
 
@@ -47,7 +48,8 @@ function startStation() {
   });
   socket.on('connect', () => socket.emit('join', 'announcements'));
   socket.on('weather-announcement', data => {
-    const next = readStation(data);
+    const now = Date.now();
+    const next = readStation(data, now);
     if (!next) return;
     const filtered = filter.update(next);
     if (filtered) {
@@ -55,8 +57,7 @@ function startStation() {
         timeZone: 'America/Chicago', timeZoneName: 'short'
       });
       statusOverlay.title = 'Last San Marcos observation: ' + reported;
-      console.debug('San Marcos wind observation', data.SSM.time, 'issued', data.SSM.iat,
-        'received', new Date().toISOString(), next.speed, next.direction);
+      freshness.observe(next.timestamp, now);
       wind = filtered;
       updateExpiry();
     }
