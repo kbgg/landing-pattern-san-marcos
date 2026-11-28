@@ -13,6 +13,41 @@ function readStation(announcement, now = Date.now()) {
   return { speed, direction: direction % 360, timestamp };
 }
 
+// Average distinct observations over the trailing 30 seconds of station time.
+class RollingWind {
+  samples = [];
+  direction = null;
+
+  update(next) {
+    const last = this.samples.at(-1);
+    if (last && next.timestamp <= last.timestamp) return null;
+    const cutoff = next.timestamp - 30_000;
+    this.samples = this.samples.filter(sample => sample.timestamp > cutoff);
+    if (!this.samples.length) this.direction = null;
+    this.samples.push(next);
+
+    let speedSum = 0;
+    let east = 0;
+    let north = 0;
+    for (const { speed, direction } of this.samples) {
+      const radians = direction * Math.PI / 180;
+      speedSum += speed;
+      east += speed * Math.sin(radians);
+      north += speed * Math.cos(radians);
+    }
+    // Hold the last heading if the observations have no prevailing direction.
+    if (Math.hypot(east, north) > speedSum * 0.05) {
+      this.direction = (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+    }
+    if (this.direction === null) this.direction = next.direction;
+    return {
+      speed: speedSum / this.samples.length,
+      direction: this.direction,
+      timestamp: next.timestamp
+    };
+  }
+}
+
 function destination([lng, lat], feet, degrees) {
   const rad = Math.PI / 180;
   const distance = feet * 0.0003048 / 6378.1;

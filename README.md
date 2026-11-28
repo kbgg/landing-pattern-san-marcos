@@ -1,8 +1,8 @@
 # Canopy Coach · San Marcos
 
-A browser-only fork of [kbgg/landing-pattern](https://github.com/kbgg/landing-pattern) using the on-field wind feed at Skydive Spaceland San Marcos. Tap the map to place a target. Adjust canopy glide ratio and forward speed to explore the original three-leg model.
+A browser-only fork of [kbgg/landing-pattern](https://github.com/kbgg/landing-pattern) using the on-field wind feed at Skydive Spaceland San Marcos. Tap anywhere on the map to place a landing target and show its three-leg pattern. Tap again to move it. The canopy model uses the original defaults of 25 mph forward speed and a 2.5:1 glide ratio.
 
-Live mode follows the instantaneous speed in mph and wind-from bearing in degrees shown on the [Spaceland clock](https://sanmarcosclock.skydivespaceland.com/). The shared Socket.IO 2.x server broadcasts several locations. This page reads only the SSM record, uses its observation timestamp, and suspends the live pattern on disconnect, invalid data, or observations over two minutes old. Switch off **Use live winds** for manual scenarios.
+The map updates from the [Spaceland clock](https://sanmarcosclock.skydivespaceland.com/). It averages speed over distinct San Marcos observations in the last 30 seconds of station time. It averages wind-from bearings as speed-weighted compass vectors so 359° and 1° average to north. When opposing winds nearly cancel, it holds the previous bearing. The first valid sample draws immediately while the window fills. The target stays in place if the pattern is suspended by a disconnect, invalid data, or an observation older than two minutes.
 
 The model assumes uniform surface wind throughout three 300-foot legs and an into-wind final. The actual load direction, winds aloft, gusts, traffic and turning losses can differ. Use the drop zone briefing for the jump.
 
