@@ -1,6 +1,6 @@
 'use strict';
 
-const MAX_WIND_AGE = 120_000;
+const MAX_WIND_AGE = 60_000;
 
 function readStation(announcement, now = Date.now()) {
   const reading = announcement?.SSM;

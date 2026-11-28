@@ -5,16 +5,22 @@ const mapToken = 'pk.eyJ1Ijoia2JnZyIsImEiOiJja3hxcG92NDAyNnlmMnJwZXZtYzc0cjF1In0
 
 const FORWARD_SPEED_MPH = 25;
 const GLIDE_RATIO = 2.5;
-let filter = new RollingWind();
+const DEFAULT_TARGET = [-97.770892, 29.769490];
+const statusOverlay = document.getElementById('wind-status');
+const filter = new RollingWind();
+let expiryTimer;
 let wind;
 let map;
-let marker;
-let target;
+let target = DEFAULT_TARGET;
 let mapReady = false;
 
 function render() {
-  if (!mapReady) return;
   const fresh = wind && Date.now() - wind.timestamp <= MAX_WIND_AGE;
+  statusOverlay.hidden = Boolean(fresh);
+  if (wind && !fresh && statusOverlay.textContent !== 'Wind data stale...') {
+    statusOverlay.textContent = 'Wind data stale...';
+  }
+  if (!mapReady) return;
   const coordinates = fresh
     ? patternCoordinates(target, wind.speed, wind.direction, FORWARD_SPEED_MPH, GLIDE_RATIO)
     : [];
@@ -26,10 +32,12 @@ function render() {
   });
 }
 
-function resetWind() {
-  filter = new RollingWind();
-  wind = null;
+function updateExpiry() {
+  clearTimeout(expiryTimer);
   render();
+  if (!wind) return;
+  const remaining = wind.timestamp + MAX_WIND_AGE - Date.now();
+  if (remaining >= 0) expiryTimer = setTimeout(updateExpiry, remaining + 1);
 }
 
 function startStation() {
@@ -38,33 +46,28 @@ function startStation() {
     transports: ['websocket'], path: '/socket.io/', autoConnect: false
   });
   socket.on('connect', () => socket.emit('join', 'announcements'));
-  socket.on('disconnect', resetWind);
   socket.on('weather-announcement', data => {
     const next = readStation(data);
-    if (!next || Date.now() - next.timestamp > MAX_WIND_AGE) {
-      if (wind && (!next || Date.now() - wind.timestamp > MAX_WIND_AGE)) resetWind();
-      return;
-    }
+    if (!next) return;
     const filtered = filter.update(next);
     if (filtered) {
       wind = filtered;
-      if (target) render();
+      updateExpiry();
     }
   });
   socket.connect();
 }
 
-function expireWind() {
-  if (wind && Date.now() - wind.timestamp > MAX_WIND_AGE) resetWind();
-}
-setInterval(expireWind, 1000);
-document.addEventListener('visibilitychange', expireWind);
+document.addEventListener('visibilitychange', updateExpiry);
 if (window.mapboxgl && mapboxgl.supported()) {
   mapboxgl.accessToken = mapToken;
   map = new mapboxgl.Map({
     container: 'map', style: 'mapbox://styles/kbgg/ckxqpvybp1ra215o5zu972bsa',
-    zoom: 16, center: [-97.770935, 29.771502]
+    zoom: 16, center: DEFAULT_TARGET
   });
+  const element = document.createElement('div');
+  element.className = 'marker';
+  const marker = new mapboxgl.Marker({ element }).setLngLat(target).addTo(map);
   map.on('load', () => {
     map.addSource('pattern', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'pattern', type: 'line', source: 'pattern',
@@ -76,12 +79,7 @@ if (window.mapboxgl && mapboxgl.supported()) {
   });
   map.on('click', event => {
     target = [event.lngLat.lng, event.lngLat.lat];
-    if (!marker) {
-      const element = document.createElement('div');
-      element.className = 'marker';
-      marker = new mapboxgl.Marker(element);
-    }
-    marker.setLngLat(target).addTo(map);
+    marker.setLngLat(target);
     render();
   });
 }

@@ -10,6 +10,20 @@
 <style>
 body { margin: 0; padding: 0; }
 #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+#wind-status {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, .58);
+  color: white;
+  font: 600 clamp(2rem, 5vw, 4rem)/1.15 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+#wind-status[hidden] { display: none; }
 .marker {
   background-image: url('bullseye.png');
   background-size: cover;
@@ -22,7 +36,8 @@ body { margin: 0; padding: 0; }
 </head>
 <body>
 <div id="map" aria-label="San Marcos landing pattern map"></div>
-<script defer src="./wind.js?v=2"></script>
-<script defer src="./app.js?v=2"></script>
+<div id="wind-status" role="status" aria-live="polite">Loading wind data...</div>
+<script defer src="./wind.js?v=3"></script>
+<script defer src="./app.js?v=3"></script>
 </body>
 </html>
